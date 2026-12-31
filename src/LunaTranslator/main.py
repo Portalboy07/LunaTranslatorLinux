@@ -320,6 +320,16 @@ if __name__ == "__main__":
     from qtsymbols import QApplication
 
     app = QApplication(sys.argv)
+    try:
+        app.setApplicationName("LunaTranslator")
+        app.setApplicationDisplayName("LunaTranslator")
+        app.setDesktopFileName("lunatranslator")
+        from qtsymbols import QIcon
+        _icon_path = os.path.join("files", "static", "lunatranslator.png")
+        if os.path.isfile(_icon_path):
+            app.setWindowIcon(QIcon(_icon_path))
+    except Exception:
+        pass
     # Qt calls setlocale(LC_ALL, "") on Linux, which switches LC_NUMERIC to the
     # user locale (e.g. comma decimal). ONNX Runtime's graph parsing is
     # locale-sensitive, so keep numeric parsing in the C locale.

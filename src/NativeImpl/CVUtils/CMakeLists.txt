@@ -94,6 +94,9 @@ if(WIN32)
     target_link_options(CVUtils PRIVATE "/DELAYLOAD:d3d12.dll")
     target_link_options(CVUtils PRIVATE "/DELAYLOAD:dxgi.dll")
 else()
-    # 运行时在模块自身目录找libonnxruntime.so
-    set_target_properties(CVUtils PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+    # 运行时在模块自身目录找libonnxruntime.so；不要嵌入构建目录的绝对 RPATH
+    set_target_properties(CVUtils PROPERTIES
+        BUILD_RPATH "\$ORIGIN"
+        INSTALL_RPATH "\$ORIGIN"
+        BUILD_WITH_INSTALL_RPATH TRUE)
 endif()

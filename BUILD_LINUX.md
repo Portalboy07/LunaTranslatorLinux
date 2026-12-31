@@ -17,6 +17,9 @@ Outputs:
 
 - `src/build/LunaTranslator_linux_x64/` — runnable staged directory
 - `src/build/LunaTranslator_linux_x64.tar.gz` — distributable archive
+- `src/build/LunaTranslator_<version>_x86_64.AppImage` — self-contained AppImage
+  (bundles Python 3.12 standalone, PyQt5/tinycss2, OpenCV core/imgproc bits,
+  libcurl, ONNX Runtime + PP-OCRv5_mobile model)
 
 Run the packaged app:
 
@@ -35,7 +38,12 @@ is set.
 python3 src/scripts/build_linux.py deps     # OCR model + FluentUI3 plugin + Qt delete shim
 python3 src/scripts/build_linux.py native   # CMake build: NativeUtils + CVUtils
 python3 src/scripts/build_linux.py package  # stage dir + tar.gz
+python3 src/scripts/build_linux.py appimage # AppImage (cached downloads under src/build/cache)
 ```
+
+AppImage extra requirements: `mksquashfs` (`squashfs-tools`), network access
+for the python-build-standalone runtime + PyQt5/tinycss2 wheels + appimagetool
+(all cached under `src/build/cache`).
 
 `deps` downloads:
 
@@ -65,5 +73,12 @@ The package includes its own `README-Linux.md` and
 ## GitHub Actions
 
 `.github/workflows/buildlinux.yml` builds and packages on `ubuntu-24.04` for
-`workflow_dispatch` and pull requests touching `src/**`, then uploads
-`LunaTranslator_linux_x64` (directory + `.tar.gz`) as an artifact.
+`workflow_dispatch`, tags `v*`, and pull requests touching `src/**`. It builds
+the tar.gz + AppImage, smoke-runs the AppImage headless, and uploads
+`LunaTranslator_linux_x64` (directory + `.tar.gz` + `.AppImage`) as an artifact.
+
+Release publishing:
+- Pushing a tag like `v1.2.3` creates/updates a GitHub Release with the tar.gz
+  and AppImage attached.
+- Manual `workflow_dispatch` supports `publish_release: true` plus a
+  `tag_name` input to publish a release for that tag.

@@ -93,6 +93,9 @@ This produces:
 
 - `src/build/LunaTranslator_linux_x64/` — runnable staged directory
 - `src/build/LunaTranslator_linux_x64.tar.gz` — distributable archive
+- `src/build/LunaTranslator_<version>_x86_64.AppImage` — self-contained AppImage
+  (bundles Python 3.12, PyQt5/tinycss2, OpenCV bits, libcurl, ONNX Runtime and
+  the PP-OCRv5_mobile model)
 
 Run the packaged app:
 
@@ -116,8 +119,11 @@ layout, and CI information.
 ### Continuous integration
 
 `.github/workflows/buildlinux.yml` builds and packages on `ubuntu-24.04` for
-manual dispatch and pull requests touching `src/**`, then uploads the
-`LunaTranslator_linux_x64` package directory and `.tar.gz` as artifacts.
+manual dispatch, tags `v*`, and pull requests touching `src/**`. It builds the
+tar.gz + AppImage, smoke-runs the AppImage headless, and uploads
+`LunaTranslator_linux_x64` as an artifact. Pushing a `v*` tag (or manually
+dispatching with `publish_release` + `tag_name`) publishes a GitHub Release
+with the tar.gz and AppImage attached.
 
 ## Features (upstream / Windows)
 

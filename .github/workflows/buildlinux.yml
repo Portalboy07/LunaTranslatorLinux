@@ -2,6 +2,20 @@ name: Build Linux
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Create/update a GitHub Release with the Linux artifacts'
+        type: boolean
+        required: false
+        default: false
+      tag_name:
+        description: 'Release tag to publish (required if publish_release is true)'
+        type: string
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
   pull_request:
     paths:
       - '.github/workflows/buildlinux.yml'
@@ -11,7 +25,7 @@ jobs:
   build_linux:
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v6
 
@@ -22,17 +36,17 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build libopencv-dev
+          sudo apt-get install -y build-essential cmake ninja-build libopencv-dev squashfs-tools zsync desktop-file-utils
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install PyQt5 tinycss2
 
-      - name: Build and package Linux x64
+      - name: Build and package Linux x64 (tar.gz + AppImage)
         run: python src/scripts/build_linux.py all
 
-      - name: Smoke check package
+      - name: Smoke check package and AppImage
         run: |
           python - <<'PY'
           import compileall, sys
@@ -56,14 +70,48 @@ jobs:
               sys.exit(1)
           if not compileall.compile_dir(pkg / "LunaTranslator", quiet=1):
               sys.exit(1)
-          print("package smoke check OK")
+          appimages = list(Path("src/build").glob("LunaTranslator_*_x86_64.AppImage"))
+          if not appimages:
+              print("missing AppImage")
+              sys.exit(1)
+          print("package smoke check OK:", appimages[0])
           PY
           ldd src/build/LunaTranslator_linux_x64/files/DLL64/libNativeUtils.so
           ldd src/build/LunaTranslator_linux_x64/files/DLL64/libCVUtils.so
+
+      - name: Smoke run AppImage headless
+        run: |
+          APPIMAGE=$(ls src/build/LunaTranslator_*_x86_64.AppImage | head -n 1)
+          chmod +x "$APPIMAGE"
+          set +e
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 12 \
+            "$APPIMAGE" --userconfig "$RUNNER_TEMP/lunauser" > "$RUNNER_TEMP/appimage.log" 2>&1
+          RC=$?
+          set -e
+          echo "appimage exit code: $RC"
+          tail -n 20 "$RUNNER_TEMP/appimage.log" || true
+          # 124 = still running after timeout (expected for a GUI app)
+          if [ "$RC" -ne 124 ] && [ "$RC" -ne 0 ]; then
+            echo "AppImage failed to start"
+            exit 1
+          fi
+          grep -q 'FluentUI3Style' "$RUNNER_TEMP/appimage.log"
 
       - uses: actions/upload-artifact@v7
         with:
           name: LunaTranslator_linux_x64
           path: |
             src/build/LunaTranslator_linux_x64.tar.gz
+            src/build/LunaTranslator_*_x86_64.AppImage
             src/build/LunaTranslator_linux_x64
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
+          generate_release_notes: true
+          files: |
+            src/build/LunaTranslator_linux_x64.tar.gz
+            src/build/LunaTranslator_*_x86_64.AppImage

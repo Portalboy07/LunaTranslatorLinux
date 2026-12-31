@@ -10,14 +10,18 @@ Commands:
     native   Build NativeUtils + CVUtils with CMake/Ninja and install the .so
              files into src/files/DLL64.
     package  Stage a runnable Linux directory and create a .tar.gz in src/build.
-    all      Run deps + native + package (default).
+    appimage Build a self-contained AppImage (bundles Python/PyQt5/OpenCV bits).
+    all      Run deps + native + package + appimage (default).
+
+Extra tools for appimage: mksquashfs (squashfs-tools), network access for the
+python-build-standalone runtime, PyQt5/tinycss2 wheels, and appimagetool.
 
 Requirements (Debian/Ubuntu):
-    sudo apt-get install -y build-essential cmake ninja-build git libopencv-dev
+    sudo apt-get install -y build-essential cmake ninja-build git libopencv-dev squashfs-tools
     python3 -m pip install PyQt5 tinycss2
 
 Requirements (Fedora):
-    sudo dnf install -y gcc-c++ cmake ninja-build git opencv-devel
+    sudo dnf install -y gcc-c++ cmake ninja-build git opencv-devel squashfs-tools
     python3 -m pip install PyQt5 tinycss2
 """
 from __future__ import annotations
@@ -314,10 +318,219 @@ def cmd_package() -> None:
     log(f"package archive:   {tar_path} ({tar_path.stat().st_size / 1024 / 1024:.1f} MiB)")
 
 
+PYTHON_STANDALONE_URL = (
+    "https://github.com/astral-sh/python-build-standalone/releases/download/"
+    "20261215/cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz"
+)
+APPIMAGETOOL_URL = (
+    "https://github.com/AppImage/appimagetool/releases/download/"
+    "continuous/appimagetool-x86_64.AppImage"
+)
+CACHE_DIR = DIST_DIR / "cache"
+SVG_ICON = """<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#7b61ff"/><stop offset="1" stop-color="#e91e8c"/>
+  </linearGradient></defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#g)"/>
+  <circle cx="128" cy="128" r="72" fill="none" stroke="#fff" stroke-width="12"/>
+  <path d="M92 88v84h72" fill="none" stroke="#fff" stroke-width="14"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+DESKTOP_ENTRY = """[Desktop Entry]
+Type=Application
+Name=LunaTranslator
+Comment=Visual Novel Translator (Linux port)
+Exec=lunatranslator
+Icon=lunatranslator
+Categories=Utility;Translation;
+Terminal=false
+StartupWMClass=LunaTranslator
+"""
+
+
+def app_version() -> str:
+    try:
+        return (SRC_DIR / "version.txt").read_text(encoding="utf8").strip()
+    except OSError:
+        return "0.0.0"
+
+
+def _clean_dir(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _cache_download(url: str, name: str) -> Path:
+    dest = CACHE_DIR / name
+    if not dest.is_file() or dest.stat().st_size == 0:
+        download(url, dest)
+    return dest
+
+
+def _write_desktop_assets(root: Path, bin_name: str = "lunatranslator") -> None:
+    (root / "usr" / "share" / "applications").mkdir(parents=True, exist_ok=True)
+    icon_dir = root / "usr" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    (root / f"{bin_name}.desktop").write_text(
+        DESKTOP_ENTRY.replace("Exec=lunatranslator", f"Exec={bin_name}"),
+        encoding="utf8",
+    )
+    (root / "usr" / "share" / "applications" / f"{bin_name}.desktop").write_text(
+        DESKTOP_ENTRY.replace("Exec=lunatranslator", f"Exec={bin_name}"),
+        encoding="utf8",
+    )
+    (root / f"{bin_name}.svg").write_text(SVG_ICON, encoding="utf8")
+    (icon_dir / f"{bin_name}.svg").write_text(SVG_ICON, encoding="utf8")
+    png_src = SRC_DIR / "files" / "static" / "lunatranslator.png"
+    if png_src.is_file():
+        png_dir = root / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+        png_dir.mkdir(parents=True, exist_ok=True)
+        for dest in (root / f"{bin_name}.png", root / ".DirIcon",
+                     png_dir / f"{bin_name}.png"):
+            shutil.copy2(png_src, dest)
+
+
+def _ldd_deps(path: Path) -> list[Path]:
+    try:
+        out = subprocess.run(["ldd", str(path)], capture_output=True, text=True,
+                             check=True).stdout
+    except Exception:
+        return []
+    result = []
+    for line in out.splitlines():
+        if "=>" not in line:
+            continue
+        rhs = line.split("=>", 1)[1].strip()
+        if not rhs or rhs.startswith("not found"):
+            continue
+        p = rhs.split("(", 1)[0].strip()
+        if p and os.path.exists(p):
+            result.append(Path(p))
+    return result
+
+
+def _copy_lib(lib: Path, dest_dir: Path) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    real = Path(os.path.realpath(lib))
+    dest = dest_dir / lib.name
+    if not dest.exists():
+        shutil.copy2(real, dest)
+    # also provide the resolved basename if different (DT_SONAME)
+    real_dest = dest_dir / real.name
+    if not real_dest.exists():
+        shutil.copy2(real, real_dest)
+
+
+def cmd_appimage() -> None:
+    if not STAGE_DIR.is_dir():
+        raise RuntimeError("package stage missing; run `build_linux.py package` first")
+    version = app_version()
+    appdir = DIST_DIR / "AppDir"
+    _clean_dir(appdir)
+    # 1. relocatable Python runtime
+    py_tar = _cache_download(PYTHON_STANDALONE_URL, "python-build-standalone.tar.gz")
+    py_extract = DIST_DIR / "appimage_python_extract"
+    _clean_dir(py_extract)
+    log(f"extracting {py_tar.name}")
+    with tarfile.open(py_tar, "r:gz") as tf:
+        try:
+            tf.extractall(py_extract, filter="data")
+        except TypeError:
+            tf.extractall(py_extract)
+    tops = [p for p in py_extract.iterdir() if p.is_dir()]
+    py_root = tops[0] if len(tops) == 1 else py_extract
+    if not (py_root / "bin" / "python3").exists() and not (py_root / "bin" / "python3.12").exists():
+        raise RuntimeError("unexpected python-build-standalone layout")
+    _copytree_clean(py_root, appdir / "usr")
+    # 2. Python packages (PyQt5 + tinycss2) inside the bundle
+    site = appdir / "usr" / "lib" / "python3.12" / "site-packages"
+    if not site.is_dir():
+        # fall back to discovery under usr/lib
+        cands = list((appdir / "usr" / "lib").glob("python3.*/site-packages"))
+        if cands:
+            site = cands[0]
+    site.mkdir(parents=True, exist_ok=True)
+    pybin = appdir / "usr" / "bin" / "python3"
+    if not pybin.exists():
+        pybin = appdir / "usr" / "bin" / "python3.12"
+    env = os.environ.copy()
+    env["PYTHONHOME"] = str(appdir / "usr")
+    env["PYTHONNOUSERSITE"] = "1"
+    run([str(pybin), "-m", "ensurepip", "--default-pip"], env=env)
+    # Pin PyQt5 5.15.11 + bundled Qt 5.15.2: PyQt5 5.15.13 / Qt 5.15.19
+    # segfaults in QXcbIntegration::wmClass() with python-build-standalone
+    # on xcb; 5.15.11/5.15.2 also matches the FluentUI3 plugin build.
+    run([str(pybin), "-m", "pip", "install", "--no-cache-dir",
+         "--disable-pip-version-check", "--target", str(site),
+         "PyQt5==5.15.11", "PyQt5-Qt5==5.15.2", "tinycss2"], env=env)
+    # 3. app payload
+    app_root = appdir / "usr" / "share" / "lunatranslator"
+    _copytree_clean(STAGE_DIR, app_root)
+    # 4. bundle shared libs that may not match the host distro
+    lib_dest = appdir / "usr" / "lib"
+    lib_dest.mkdir(parents=True, exist_ok=True)
+    for path in (DLL_DIR / "libCVUtils.so", DLL_DIR / "libNativeUtils.so"):
+        for dep in _ldd_deps(path):
+            n = dep.name
+            # Keep OpenCV and its TBB dependency; do NOT bundle flexiblas /
+            # libgfortran / libquadmath (FlexiBLAS requires matching backend
+            # modules under its own config path and aborts if copied alone).
+            if n.startswith(("libopencv_", "libtbb")):
+                _copy_lib(dep, lib_dest)
+    for cand in (Path("/lib64/libcurl.so.4"), Path("/usr/lib64/libcurl.so.4"),
+                 Path("/lib/x86_64-linux-gnu/libcurl.so.4"),
+                 Path("/usr/lib/x86_64-linux-gnu/libcurl.so.4")):
+        if cand.exists():
+            _copy_lib(cand, lib_dest)
+            break
+    # 5. desktop / icon / AppRun
+    _write_desktop_assets(appdir)
+    qt_plugins = site / "PyQt5" / "Qt5" / "plugins"
+    qt_lib = site / "PyQt5" / "Qt5" / "lib"
+    apprun = appdir / "AppRun"
+    apprun.write_text(
+        "#!/bin/sh\n"
+        'HERE="$(dirname "$(readlink -f "$0")")"\n'
+        'export APPDIR="${APPDIR:-$HERE}"\n'
+        'export PYTHONHOME="$APPDIR/usr"\n'
+        'export PYTHONPATH="$APPDIR/usr/lib/python3.12/site-packages:$APPDIR/usr/lib/python3.12"\n'
+        'export PATH="$APPDIR/usr/bin:$PATH"\n'
+        'export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/share/lunatranslator/files/DLL64:'
+        '$APPDIR/usr/lib/python3.12/site-packages/PyQt5/Qt5/lib:'
+        '${LD_LIBRARY_PATH:-}"\n'
+        'export QT_PLUGIN_PATH="$APPDIR/usr/lib/python3.12/site-packages/PyQt5/Qt5/plugins"\n'
+        "export PYTHONNOUSERSITE=1\n"
+        # The AppImage mount is read-only, while LunaTranslator writes
+        # userconfig/ and cache/ relative to its working directory. Run from
+        # a writable per-user data dir with symlinks to the bundled app/files.
+        'DATA="${XDG_DATA_HOME:-$HOME/.local/share}/LunaTranslator"\n'
+        'mkdir -p "$DATA" || exit 1\n'
+        'ln -sfnT "$APPDIR/usr/share/lunatranslator/LunaTranslator" "$DATA/LunaTranslator"\n'
+        'ln -sfnT "$APPDIR/usr/share/lunatranslator/files" "$DATA/files"\n'
+        'cd "$DATA" || exit 1\n'
+        'exec "$APPDIR/usr/bin/python3" "$DATA/LunaTranslator/main.py" "$@"\n',
+        encoding="utf8",
+    )
+    apprun.chmod(0o755)
+    # 6. appimagetool
+    tool = _cache_download(APPIMAGETOOL_URL, "appimagetool-x86_64.AppImage")
+    tool.chmod(0o755)
+    out = DIST_DIR / f"LunaTranslator_{version}_x86_64.AppImage"
+    if out.exists():
+        out.unlink()
+    env2 = os.environ.copy()
+    env2["ARCH"] = "x86_64"
+    env2["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    run([str(tool), "--no-appstream", str(appdir), str(out)], env=env2)
+    log(f"AppImage: {out} ({out.stat().st_size / 1024 / 1024:.1f} MiB)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build & package LunaTranslator for Linux")
     parser.add_argument("command", nargs="?", default="all",
-                        choices=["all", "deps", "native", "package"])
+                        choices=["all", "deps", "native", "package", "appimage"])
     args = parser.parse_args()
     log(f"platform: {platform.platform()}  python: {sys.version.split()[0]}")
     if args.command in ("all", "deps"):
@@ -326,6 +539,8 @@ def main() -> int:
         cmd_native()
     if args.command in ("all", "package"):
         cmd_package()
+    if args.command in ("all", "appimage"):
+        cmd_appimage()
     return 0
 
 

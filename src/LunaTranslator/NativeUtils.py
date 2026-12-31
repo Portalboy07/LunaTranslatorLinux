@@ -347,6 +347,13 @@ def QueryVersion(exe):
 
 
 def ExtractExeIconData(file, large=False):
+    try:
+        icon = os.path.join("files", "static", "lunatranslator.png")
+        if os.path.isfile(icon):
+            with open(icon, "rb") as f:
+                return f.read()
+    except Exception:
+        pass
     return None
 
 
