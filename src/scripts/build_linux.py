@@ -75,7 +75,11 @@ def run(cmd: list[str] | str, cwd: Path | None = None, **kwargs) -> None:
 def download(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     log(f"downloading {url} -> {dest}")
-    with urllib.request.urlopen(url, timeout=120) as r, open(dest, "wb") as f:
+    # lunatranslator.org rejects urllib's default Python-urllib UA with 403
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "curl/8.0", "Accept": "*/*"}
+    )
+    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
         shutil.copyfileobj(r, f)
     if dest.stat().st_size == 0:
         raise RuntimeError(f"downloaded empty file: {url}")
