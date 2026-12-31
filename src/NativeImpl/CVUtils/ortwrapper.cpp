@@ -162,7 +162,8 @@ public:
         }
         sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         // ORTCHAR_T在Windows上是wchar_t、Linux上是char，filesystem::path::c_str()两者都对应。
-        session = std::make_unique<Ort::Session>(env, std::filesystem::path(path).c_str(), sessionOptions);
+        auto pth = std::filesystem::path(path);
+        session = std::make_unique<Ort::Session>(env, pth.c_str(), sessionOptions);
         getinputoutputNames(inputNamesPtr, &Ort::Session::GetInputCount, &Ort::Session::FGetInputName);
         getinputoutputNames(outputNamesPtr, &Ort::Session::GetOutputCount, &Ort::Session::FGetOutputName);
         inputNames = GetVector(inputNamesPtr);

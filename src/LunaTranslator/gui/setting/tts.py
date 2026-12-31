@@ -168,6 +168,10 @@ def getttsgrid(self, names):
         else:
             _3 = ""
 
+        win_only = gobject.is_linux and name in ("windowstts", "tolk", "voiceroid2")
+        if win_only and hasattr(_3, "setEnabled"):
+            _3.setEnabled(False)
+            _3.setToolTip("Not supported on Linux")
         line += [
             functools.partial(getrenameablellabel, name),
             D_getsimpleswitch(
@@ -175,6 +179,7 @@ def getttsgrid(self, names):
                 "use",
                 name=name,
                 parent=self,
+                enable=not win_only,
                 callback=functools.partial(
                     yuitsu_switch,
                     self,

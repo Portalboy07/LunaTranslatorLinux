@@ -33,8 +33,10 @@ if(NOT WIN32)
     set_target_properties(tiny-aes md4c md4c-html PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 
-# glens(纯protobuf)两平台都编；wcocr(微信OCR)在win分支里
-add_subdirectory(needprotobuf)
+# glens(纯protobuf)仅Windows需要；Linux首版本地OCR不依赖protobuf
+if(WIN32)
+    add_subdirectory(needprotobuf)
+endif()
 
 # 平台差异只在这里取值
 if(WIN32)
@@ -116,7 +118,13 @@ target_link_libraries(NativeUtils PRIVATE
     libmecab
     rapidfuzz
     md4c-all
-    needprotobuf
     ${nu_winlibs}
 )
+if(WIN32)
+    target_link_libraries(NativeUtils PRIVATE needprotobuf)
+endif()
 target_link_options(NativeUtils PRIVATE ${nu_winlinkopts})
+if(NOT WIN32)
+    # Find libmd4c*.so next to libNativeUtils.so at runtime
+    set_target_properties(NativeUtils PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+endif()

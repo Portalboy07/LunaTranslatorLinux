@@ -377,11 +377,11 @@ def yearsummary(self, basel: QHBoxLayout):
         tags=_label_counts(webtags),
     )
     with open(
-        r"LunaTranslator\htmlcode/yearsummary/yearsummary.value.js", "w", encoding="utf8"
+        r"LunaTranslator/htmlcode/yearsummary/yearsummary.value.js", "w", encoding="utf8"
     ) as ff2:
         ff2.write("window.__YEAR__=" + json.dumps(data, ensure_ascii=False) + ";\n")
 
-    link = os.path.abspath(r"LunaTranslator\htmlcode/yearsummary/yearsummary.html")
+    link = os.path.abspath(r"LunaTranslator/htmlcode/yearsummary/yearsummary.html")
     try:
         _ = WebviewWidget(self)
         _.navigate(link)

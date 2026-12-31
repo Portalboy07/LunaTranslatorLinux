@@ -203,7 +203,7 @@ def resetgroudswitchcallback(self, group):
                 extrahtml,
                 self,
                 "extrahtml.html",
-                r"LunaTranslator\htmlcode\uiwebview\extrahtml\mainui.html",
+                r"LunaTranslator/htmlcode/uiwebview/extrahtml/mainui.html",
                 gobject.base.translation_ui.translate_text.textbrowser,
             ),
             icon="fa.edit",
@@ -297,6 +297,14 @@ def _createseletengeinecombo(self):
         callback=functools.partial(resetgroudswitchcallback, self),
         static=True,
     )
+    if gobject.is_linux:
+        try:
+            item = seletengeinecombo.model().item(1)
+            if item is not None:
+                item.setEnabled(False)
+            seletengeinecombo.setToolTip("WebView2 is not supported on Linux")
+        except Exception:
+            pass
     gobject.base.connectsignal(gobject.base.switchdisplayengine, seletengeinecombo.setCurrentData)
     return seletengeinecombo
 

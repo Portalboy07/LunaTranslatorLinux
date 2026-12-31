@@ -1276,6 +1276,12 @@ class BASEOBJECT(QObject):
                 "filetrans": filetrans,
                 "mssr": mssr,
             }
+            windows_only_sources = ("texthook", "mssr")
+            if gobject.is_linux:
+                for _k in windows_only_sources:
+                    classes.pop(_k, None)
+                if use in windows_only_sources:
+                    use = None
             if use is None:
                 use = list(
                     filter(
@@ -1288,6 +1294,22 @@ class BASEOBJECT(QObject):
                 return
             else:
                 self.textsource = classes[use]()
+                # Linux: restoring OCR source should bring back the saved
+                # regions instead of silently leaving the user with zero
+                # ranges (upstream only reloads them when the show-range
+                # toolbar button is clicked again).
+                if (
+                    gobject.is_linux
+                    and use == "ocr"
+                    and globalconfig.get("ocrregions2")
+                ):
+                    try:
+                        self.translation_ui.showhidestate = True
+                        self.translation_ui.refreshtooliconsignal.emit()
+                        self.textsource.showhiderangeui(True)
+                    except Exception:
+                        from traceback import print_exc
+                        print_exc()
 
     @threader
     def startmecab(self):
@@ -1682,9 +1704,13 @@ class BASEOBJECT(QObject):
             return
         version = NativeUtils.QueryVersion(getcurrexe())
         if "load_doc_or_log" not in globalconfig:
-            os.startfile(dynamiclink(docs=True))
+            # Windows opens the docs once per version; on Linux QueryVersion()
+            # is empty and the config may not be saved yet, so never auto-open
+            # a browser tab on startup.
+            if not gobject.is_linux:
+                os.startfile(dynamiclink(docs=True))
 
-        globalconfig["load_doc_or_log"] = version
+        globalconfig["load_doc_or_log"] = version or "linux"
 
     def __trayclicked(self):
         self.trayclicked()

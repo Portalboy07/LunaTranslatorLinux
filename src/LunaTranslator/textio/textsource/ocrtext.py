@@ -59,6 +59,18 @@ def _desktopshot(hwnd, rectX: QRect):
     img = raw[1] if hwnd else raw
     if img.isNull():
         return QImage()
+    if gobject.is_linux:
+        ui = gobject.base.translation_ui
+        if ui is not None and ui.isVisible():
+            rect = ui.frameGeometry()
+            if rectX.intersected(rect):
+                rect.translate(-rectX.x(), -rectX.y())
+                painter = QPainter(img)
+                painter.setBrush(Qt.GlobalColor.white)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawRect(rect)
+                painter.end()
+        return _ocrpreprocess(img)
     rect2 = windows.GetWindowRect(gobject.base.translation_ui.winid)
     rect = QRect(rect2[0], rect2[1], rect2[2] - rect2[0], rect2[3] - rect2[1])
     if rectX.intersected(rect):

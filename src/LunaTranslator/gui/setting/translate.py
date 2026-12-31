@@ -656,11 +656,18 @@ def initsome11(self, l, save=False):
             )
         else:
             last = ""
+        win_only = gobject.is_linux and fanyi in (
+            "atlas", "dreye", "eztrans", "jb7", "kingsoft", "lec", "chromeai"
+        )
+        if win_only and hasattr(last, "setEnabled"):
+            last.setEnabled(False)
+            last.setToolTip("Not supported on Linux")
         line += [
             functools.partial(getrenameablellabel, fanyi, self, countnum),
             D_getsimpleswitch(
                 globalconfig["fanyi"][fanyi],
                 "use",
+                enable=not win_only,
                 callback=functools.partial(gobject.base.prepare, fanyi),
             ),
             D_IconButtonWithOverlay(
@@ -2141,7 +2148,7 @@ def leftwidget(self, ref: "list[ExExpander]"):
     )
 
     btn4 = AutoScaleImageButton(
-        r"files\static\llama.cpp.light.png", r"files\static\llama.cpp.dark.png"
+        r"files/static/llama.cpp.light.png", r"files/static/llama.cpp.dark.png"
     )
     btn4.setAccessibleName("llama.cpp Launcher")
     btn4.setToolTip("llama.cpp Launcher")

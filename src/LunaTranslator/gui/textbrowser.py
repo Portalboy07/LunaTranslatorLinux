@@ -13,6 +13,9 @@ import gobject
 
 
 def checkusewhich():
+    if gobject.is_linux:
+        globalconfig["rendertext_using"] = "textbrowser"
+        return
     if "rendertext_using" not in globalconfig:
         webview2version = WebView2.DetectVersion()
         if gobject.sys_ge_win8:

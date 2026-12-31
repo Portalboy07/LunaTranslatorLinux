@@ -15,7 +15,14 @@ from ctypes import (
     c_uint,
 )
 
-libcurl = CDLL(gobject.GetDllpath(gobject.libcurl_dll))
+if gobject.is_linux:
+    try:
+        libcurl = CDLL("libcurl.so.4")
+    except OSError:
+        import ctypes.util
+        libcurl = CDLL(ctypes.util.find_library("curl") or "libcurl.so")
+else:
+    libcurl = CDLL(gobject.GetDllpath(gobject.libcurl_dll))
 
 libcurl_Accept_Encoding = "gzip, deflate, br, zstd"
 

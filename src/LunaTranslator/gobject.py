@@ -1,11 +1,14 @@
 import platform, os, sys
 from ctypes import c_void_p
 
+is_linux = sys.platform.startswith("linux")
 thisuserconfig = "userconfig"
 runtime_bit_64 = platform.architecture()[0] == "64bit"
 # Whether this process itself is arm64. platform.machine() reports the OS architecture, which is ARM64 even for an emulated x64 process.
 runtime_arm64 = "(ARM64)" in sys.version
-if runtime_arm64:
+if is_linux:
+    libcurl_dll = "libcurl.so.4"
+elif runtime_arm64:
     libcurl_dll = "libcurl-arm64.dll"
 else:
     libcurl_dll = ("libcurl.dll", "libcurl-x64.dll")[runtime_bit_64]
@@ -31,6 +34,19 @@ def GetDllpath(_, base=None):
 
     if base is None:
         base = os.path.abspath("files/DLL" + ("32", "64")[runtime_bit_64])
+    if is_linux:
+        if isinstance(_, (list, tuple)):
+            _ = _[runtime_bit_64]
+        # Linux builds produce .so modules; map Windows DLL names to them.
+        if _ == "NativeUtils.dll":
+            _ = "libNativeUtils.so"
+        elif _ == "CVUtils.dll":
+            _ = "libCVUtils.so"
+        elif _ in ("libcurl.dll", "libcurl-x64.dll"):
+            _ = "libcurl.so.4"
+        elif _.lower().endswith(".dll"):
+            _ = "lib" + _[:-4] + ".so"
+        return os.path.join(base, _)
     if isinstance(_, str):
         return os.path.join(base, _)
     elif isinstance(_, (list, tuple)):
@@ -109,10 +125,12 @@ class Consts:
     IconSizeHW = 1.1
 
 
-runtime_for_xp = tuple(sys.version_info)[:2] == (3, 4)
-runtime_for_win10 = tuple(sys.version_info)[:2] >= (3, 9)
+runtime_for_xp = (not is_linux) and tuple(sys.version_info)[:2] == (3, 4)
+runtime_for_win10 = (not is_linux) and tuple(sys.version_info)[:2] >= (3, 9)
 
-if runtime_for_win10:
+if is_linux:
+    runtimedir = "files/DLL" + ("32", "64")[runtime_bit_64]
+elif runtime_for_win10:
     runtimedir = ("runtime3.13-64", "runtime3.13-arm64")[runtime_arm64]
 elif runtime_for_xp:
     runtimedir = "runtime3.4-32"
@@ -121,14 +139,18 @@ elif runtime_bit_64:
 else:
     runtimedir = "runtime3.7-32"
 
-runtimedir = os.path.join("files", runtimedir)
-platformversion = tuple(int(_) for _ in platform.version().split("."))
-sys_le_xp = platformversion[0] <= 5
+if not is_linux:
+    runtimedir = os.path.join("files", runtimedir)
+if is_linux:
+    platformversion = (0, 0, 0)
+else:
+    platformversion = tuple(int(_) for _ in platform.version().split("."))
+sys_le_xp = (not is_linux) and platformversion[0] <= 5
 sys_ge_win_11 = platformversion[2] >= 22000  # 21h2
-sys_ge_win_10 = platformversion[0] >= 10
+sys_ge_win_10 = (not is_linux) and platformversion[0] >= 10
 sys_ge_win8 = platformversion[:2] >= (6, 2)
-sys_le_win7 = platformversion[:2] <= (6, 1)
-sys_le_win81 = platformversion[0] <= 6
+sys_le_win7 = (not is_linux) and platformversion[:2] <= (6, 1)
+sys_le_win81 = (not is_linux) and platformversion[0] <= 6
 # https://learn.microsoft.com/en-us/windows/release-health/release-information
-sys_win10_release_supported = platformversion[2] >= 17134  # 1803
+sys_win10_release_supported = is_linux or platformversion[2] >= 17134  # 1803
 

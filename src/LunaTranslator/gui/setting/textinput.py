@@ -676,6 +676,7 @@ def filetranslate(self):
                             "use",
                             name="mssr",
                             parent=self,
+                            enable=not gobject.is_linux,
                             callback=functools.partial(
                                 yuitsu_switch,
                                 self,
@@ -884,6 +885,7 @@ def setTabOne_lazy(self, basel: QVBoxLayout):
                 "use",
                 name=key,
                 parent=self,
+                enable=not (gobject.is_linux and key == "texthook"),
                 callback=functools.partial(
                     yuitsu_switch,
                     self,

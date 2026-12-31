@@ -75,6 +75,8 @@ class IconLabelX(LLabel):
 
         original_width = self.pixmap_.width()
         original_height = self.pixmap_.height()
+        if original_width <= 0 or original_height <= 0:
+            return
         label_ratio = label_size.width() / label_size.height()
         img_ratio = original_width / original_height
 
@@ -135,8 +137,12 @@ class IconLabelX(LLabel):
                 if icon == "luna"
                 else load_specific_icon_size(icon)
             )
-            self.update_scaled_pixmap()
-            self._icon = None
+            if self.pixmap_ is None or self.pixmap_.isNull():
+                self.pixmap_ = None
+                self._icon = qtawesome.icon("fa.heart", color=color)
+            else:
+                self.update_scaled_pixmap()
+                self._icon = None
         else:
             self.pixmap_ = None
             self._icon = qtawesome.icon(icon, color=color)

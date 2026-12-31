@@ -13,6 +13,13 @@ def switchdir():
 
 switchdir()
 
+# Linux: prefer X11/XWayland for Qt so window positioning, always-on-top,
+# click-through and region selection work. Capture under a Wayland session
+# falls back to the desktop portal / Spectacle in NativeUtils.
+if sys.platform.startswith("linux") and "QT_QPA_PLATFORM" not in os.environ:
+    if os.environ.get("DISPLAY"):
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
+
 import gobject
 import windows
 from urllib.parse import urlsplit
@@ -90,6 +97,19 @@ def prepareqtenv():
         plgs = "{}/PyQt6/Qt6/plugins".format(gobject.runtimedir)
         if os.path.exists(plgs):
             QApplication.addLibraryPath(plgs)
+    if gobject.is_linux:
+        # Linux FluentUI3 style plugin lives in files/DLL64/styles.
+        # The upstream Linux asset references sized operator delete with a
+        # "Qt_5" symbol version (Ubuntu Qt), which Fedora's Qt 5.15.18 does
+        # not export; provide it via a tiny preloaded shim.
+        try:
+            import ctypes as _ctypes
+            _shim = os.path.abspath("files/DLL64/libQt5DeleteShim.so")
+            if os.path.isfile(_shim):
+                _ctypes.CDLL(_shim, mode=os.RTLD_NOW | os.RTLD_GLOBAL)
+        except Exception:
+            pass
+        QApplication.addLibraryPath(os.path.abspath("files/DLL64"))
     if isqt5:
     
         # 中文字符下不能自动加载
@@ -300,6 +320,11 @@ if __name__ == "__main__":
     from qtsymbols import QApplication
 
     app = QApplication(sys.argv)
+    # Qt calls setlocale(LC_ALL, "") on Linux, which switches LC_NUMERIC to the
+    # user locale (e.g. comma decimal). ONNX Runtime's graph parsing is
+    # locale-sensitive, so keep numeric parsing in the C locale.
+    import locale
+    locale.setlocale(locale.LC_NUMERIC, "C")
     # app.setQuitOnLastWindowClosed(False)
     if 1:
         mayberror(error2)

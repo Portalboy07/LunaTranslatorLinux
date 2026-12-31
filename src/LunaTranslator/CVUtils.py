@@ -85,6 +85,8 @@ _error = CFUNCTYPE(None, c_char_p)
 
 def OcrIsProviderAvailable(provider="DML"):
     _CVUtils = _DelayLoadCVUtils()
+    if not hasattr(_CVUtils, "OcrIsProviderAvailable"):
+        return False
     OcrIsProviderAvailable = _CVUtils.OcrIsProviderAvailable
     OcrIsProviderAvailable.restype = c_bool
     OcrIsProviderAvailable.argtypes = (c_wchar_p,)
@@ -93,6 +95,8 @@ def OcrIsProviderAvailable(provider="DML"):
 
 def GetOpenVINODeviceTypes():
     _CVUtils = _DelayLoadCVUtils()
+    if not hasattr(_CVUtils, "GetOpenVINODeviceTypes"):
+        return []
     GetOpenVINODeviceTypes = _CVUtils.GetOpenVINODeviceTypes
     GetOpenVINODeviceTypescb = CFUNCTYPE(None, c_char_p)
     GetOpenVINODeviceTypes.argtypes = (GetOpenVINODeviceTypescb,)
@@ -103,6 +107,8 @@ def GetOpenVINODeviceTypes():
 
 def GetDeviceInfoD3D12():
     _CVUtils = _DelayLoadCVUtils()
+    if not hasattr(_CVUtils, "GetDeviceInfoD3D12"):
+        return []
     GetDeviceInfoD3D12 = _CVUtils.GetDeviceInfoD3D12
     GetDeviceInfoD3D12_CB = CFUNCTYPE(None, c_uint64, c_wchar_p)
     GetDeviceInfoD3D12.argtypes = (GetDeviceInfoD3D12_CB,)

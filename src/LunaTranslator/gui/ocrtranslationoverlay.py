@@ -5,6 +5,7 @@ No changes to translation engines or user credentials are required.
 
 import ctypes
 import math
+import sys
 import threading
 import weakref
 from contextlib import contextmanager
@@ -236,6 +237,13 @@ class _CaptureGuard(QObject):
                 try:
                     ctypes.windll.dwmapi.DwmFlush()
                 except (AttributeError, OSError):
+                    pass
+                try:
+                    if sys.platform.startswith("linux"):
+                        QApplication.processEvents()
+                        import time as _time
+                        _time.sleep(0.08)
+                except Exception:
                     pass
             request.result = request.desktop()
         except Exception as error:

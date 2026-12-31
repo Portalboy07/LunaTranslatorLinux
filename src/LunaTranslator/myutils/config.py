@@ -365,6 +365,32 @@ def syncconfig(config1, default, drop=False, deep=0):
 
 
 syncconfig(globalconfig, defaultglobalconfig)
+if gobject.is_linux:
+    # Windows-only features stay visible in the UI but disabled on Linux.
+    WINDOWS_ONLY_TEXTSOURCES = ("texthook", "mssr")
+    WINDOWS_ONLY_OCR = ("windowsocr", "SnippingTool", "weixinocr")
+    WINDOWS_ONLY_TTS = ("windowstts", "tolk", "voiceroid2")
+    WINDOWS_ONLY_TRANSLATORS = (
+        "atlas", "dreye", "eztrans", "jb7", "kingsoft", "lec", "chromeai",
+    )
+    for k in WINDOWS_ONLY_TEXTSOURCES:
+        if k in globalconfig.get("sourcestatus2", {}):
+            globalconfig["sourcestatus2"][k]["use"] = False
+    for k in WINDOWS_ONLY_OCR:
+        if k in globalconfig.get("ocr", {}):
+            globalconfig["ocr"][k]["use"] = False
+    for k in WINDOWS_ONLY_TTS:
+        if k in globalconfig.get("reader", {}):
+            globalconfig["reader"][k]["use"] = False
+    for k in WINDOWS_ONLY_TRANSLATORS:
+        if k in globalconfig.get("fanyi", {}):
+            globalconfig["fanyi"][k]["use"] = False
+    globalconfig["rendertext_using"] = "textbrowser"
+    if not any(
+        globalconfig["sourcestatus2"].get(k, {}).get("use")
+        for k in ("ocr", "copy", "filetrans")
+    ):
+        globalconfig["sourcestatus2"]["ocr"]["use"] = True
 syncconfig(transerrorfixdictconfig, defaulterrorfix)
 
 syncconfig(magpie_config, dfmagpie_config)
@@ -594,7 +620,7 @@ def copyllmapi(fanyi, newname=None, uid=None, args: dict = None, use=False):
     if not uid:
         uid = str(uuid.uuid4())
     if not (uid in globalconfig["fanyi"]):
-        _f11 = "Lunatranslator/translator/{}.py".format(fanyi)
+        _f11 = "LunaTranslator/translator/{}.py".format(fanyi)
         _f12 = gobject.getconfig("copyed/{}.py".format(fanyi))
         _f2 = gobject.getconfig("copyed/{}.py".format(uid))
         try:
@@ -643,6 +669,19 @@ def dynamiclink(text: str = "", docs=False) -> str:
 
 
 def checkintegrity():
+    if gobject.is_linux:
+        # Linux port: check the shared objects we actually build/load.
+        need = [
+            GetDllpath("NativeUtils.dll"),
+            GetDllpath("CVUtils.dll"),
+            GetDllpath("onnxruntime.dll"),
+        ]
+        collect = [os.path.normpath(os.path.abspath(f)) for f in need
+                   if not os.path.exists(f)]
+        if collect:
+            return 1, _TR("找不到重要组件：\n{modules}").format(
+                modules="\n".join(collect))
+        return None
 
     if runtime_for_win10 and not sys_win10_release_supported:
         return 1, _TR("软件当前版本需要 Windows 10 1803 及以上。请使用软件的其他版本。")

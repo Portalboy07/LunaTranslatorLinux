@@ -87,7 +87,7 @@ def __internal__getlang(k1: str, k2: str, default: str) -> str:
 
 def __translate_exits(fanyi):
     _fs = [
-        "Lunatranslator/translator/{}.py".format(fanyi),
+        "LunaTranslator/translator/{}.py".format(fanyi),
         gobject.getconfig("copyed/{}.py".format(fanyi)),
     ]
     for i, _ in enumerate(_fs):
@@ -934,20 +934,27 @@ def subprochiderun(
     stdout=subprocess.PIPE,
 ) -> "subprocess.CompletedProcess|subprocess.Popen":
 
-    startupinfo = subprocess.STARTUPINFO()
-    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startupinfo.wShowWindow = subprocess.SW_HIDE
-
-    ss = (subprocess.run if run else subprocess.Popen)(
-        cmd,
+    kwargs = dict(
         cwd=cwd,
         stdout=stdout,
         stderr=stderr,
         stdin=stdin,
-        startupinfo=startupinfo,
         encoding=encoding,
         env=env,
     )
+    if os.name == "nt":
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = subprocess.SW_HIDE
+        kwargs["startupinfo"] = startupinfo
+    elif isinstance(cmd, str):
+        import shlex as _shlex
+        try:
+            cmd = _shlex.split(cmd)
+        except Exception:
+            pass
+
+    ss = (subprocess.run if run else subprocess.Popen)(cmd, **kwargs)
 
     return ss
 

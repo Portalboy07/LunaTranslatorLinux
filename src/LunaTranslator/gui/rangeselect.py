@@ -244,6 +244,64 @@ def add_overlay_style_rows(container):
     row("对齐", aligncombo)
 
 
+def add_range_style_rows(container):
+    """OCR 范围框样式设置行（OCR 设置页可见入口，与右键菜单共用配置）。"""
+
+    def setstyle(*_):
+        try:
+            source = gobject.base.textsource
+            if source is not None:
+                source.setstyle()
+        except Exception:
+            pass
+
+    def row(label, w):
+        r = QWidget()
+        lay = QHBoxLayout(r)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(LLabel(label))
+        lay.addStretch(1)
+        lay.addWidget(w)
+        container.addContentWidget(r)
+
+    row(
+        "边框颜色",
+        ColorButton(
+            None,
+            globalconfig,
+            "ocrrangecolor",
+            callback=setstyle,
+            alpha=True,
+            tips="边框颜色",
+            default="#000000",
+        ),
+    )
+    row(
+        "边框宽度",
+        getspinbox(
+            1,
+            20,
+            globalconfig,
+            "ocrrangewidth",
+            step=1,
+            callback=setstyle,
+            default=1,
+        ),
+    )
+    row(
+        "悬停背景色",
+        ColorButton(
+            None,
+            globalconfig,
+            "ocrrangehovercolor",
+            callback=setstyle,
+            alpha=True,
+            tips="悬停背景色",
+            default="#1a000000",
+        ),
+    )
+
+
 class yangshisetting(PopupWidget):
     """样式飞层（右键菜单-样式）：鼠标悬停/边框/原地显示翻译 三张卡，
     在光标处弹出，点外部关闭。"""
@@ -471,6 +529,26 @@ class rangeadjust(Mainw):
         hwnd = int(self.winId())
         if not hwnd:
             return
+        if gobject.is_linux:
+            # Qt/X11 replacement for SetWindowRgn: keep only the frame ring
+            # clickable when mouse-through is enabled (or hover fill is off).
+            if self._mousetransp or _hover_fill_color().alpha() == 0:
+                geo = self.geometry()
+                if geo.width() > 0 and geo.height() > 0:
+                    border = max(
+                        int(globalconfig.get("ocrrangewidth", 1)),
+                        int(self.gripSize),
+                    )
+                    outer = QRegion(0, 0, geo.width(), geo.height())
+                    inner = QRegion(
+                        border, border,
+                        max(0, geo.width() - 2 * border),
+                        max(0, geo.height() - 2 * border),
+                    )
+                    self.setMask(outer.subtracted(inner))
+            else:
+                self.clearMask()
+            return
         # 鼠标穿透或悬停高亮全透明时，仅保留四条边框可响应鼠标，内部鼠标穿透。
         if self._mousetransp or _hover_fill_color().alpha() == 0:
             geo = self.geometry()
@@ -654,6 +732,171 @@ class rangeadjust(Mainw):
         # 由于使用movewindow而非qt函数，导致内部执行绪有问题。
 
 
+class _LinuxRangeSelector(QWidget):
+    """Qt screen-region selector (replaces NativeUtils.CreateSelectRangeWindow).
+
+    Shows instantly: on a pure X11 session a full-desktop grab is used as the
+    backdrop; on Wayland/XWayland sessions (where X11 root capture is black) the
+    selector is a translucent dim overlay over the live desktop and the region
+    pixels are captured only after the drag finishes.
+    """
+
+    def __init__(self, geo: QRect, base_image, color: QColor,
+                 line_width: int, alpha: float, on_done):
+        super().__init__(None)
+        self._geo = QRect(geo)
+        self._img = base_image
+        self._color = QColor(color)
+        self._line_width = max(1, int(line_width))
+        self._alpha = max(0.0, min(1.0, float(alpha)))
+        self._on_done = on_done
+        self._start = None
+        self._end = None
+        self._finished = False
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.BypassWindowManagerHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.setGeometry(self._geo)
+        self.show()
+        self.raise_()
+        self.grabKeyboard()
+
+    def _rel_rect(self):
+        if self._start is None or self._end is None:
+            return QRect()
+        return QRect(self._start, self._end).normalized()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        has_img = self._img is not None and not self._img.isNull()
+        if has_img:
+            p.drawImage(self.rect(), self._img)
+        dim_alpha = int(self._alpha * 255)
+        if has_img:
+            p.fillRect(self.rect(), QColor(0, 0, 0, dim_alpha))
+        else:
+            # translucent live-desktop overlay (compositor shows desktop below)
+            p.fillRect(self.rect(), QColor(0, 0, 0, max(24, dim_alpha)))
+        rel = self._rel_rect()
+        if rel.isValid() and rel.width() > 0 and rel.height() > 0:
+            if has_img:
+                sx = self._img.width() / max(1, self.width())
+                sy = self._img.height() / max(1, self.height())
+                src = QRectF(rel.x() * sx, rel.y() * sy,
+                             rel.width() * sx, rel.height() * sy)
+                p.drawImage(QRectF(rel), self._img, src)
+            else:
+                # punch a clear hole through the dim layer so live screen shows
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+                p.fillRect(rel, Qt.GlobalColor.transparent)
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+            pen = QPen(self._color)
+            pen.setWidth(self._line_width)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(rel)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._start = eventpos(e)
+            self._end = self._start
+            self.update()
+        elif e.button() == Qt.MouseButton.RightButton:
+            self._finish(None)
+
+    def mouseMoveEvent(self, e):
+        if self._start is not None:
+            self._end = eventpos(e)
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self._start is not None:
+            self._end = eventpos(e)
+            rel = self._rel_rect()
+            if rel.width() < 3 or rel.height() < 3:
+                self._finish(None)
+                return
+            self._finish(QRect(rel.x() + self._geo.x(),
+                               rel.y() + self._geo.y(),
+                               rel.width(), rel.height()))
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape:
+            self._finish(None)
+
+    def _finish(self, result):
+        if self._finished:
+            return
+        self._finished = True
+        try:
+            self.releaseKeyboard()
+        except Exception:
+            pass
+        self.hide()
+        self.close()
+        self._on_done(result)
+
+
+_linux_selectors = set()
+
+
+def _rangeselct_linux(callback, reset):
+    import time
+    app = QApplication.instance()
+    geo = app.primaryScreen().virtualGeometry()
+    # Pure X11: fast full-desktop grab for a live-looking backdrop.
+    # Wayland/XWayland: X11 root capture is black; show selector immediately
+    # without pre-capture (no spectacle delay/black frame before dragging).
+    img = None
+    if not NativeUtils._session_is_wayland():
+        try:
+            _img = NativeUtils._grab_full_desktop_qimage()
+            if _img is not None and not _img.isNull():
+                img = _img
+        except Exception:
+            img = None
+    color = QColor(globalconfig.get("ocrrangecolor", "#000000"))
+
+    def _done(rect):
+        try:
+            if isinstance(rect, QRect) and rect.isValid():
+                app.processEvents()
+                time.sleep(0.06)
+                crop = NativeUtils._grab_screen(
+                    rect.x(), rect.y(),
+                    rect.x() + rect.width() - 1,
+                    rect.y() + rect.height() - 1,
+                )
+            else:
+                crop = None
+        except Exception:
+            print_exc()
+            crop = None
+        try:
+            reset()
+        except Exception:
+            print_exc()
+        app.processEvents()
+        if not isinstance(rect, QRect) or not rect.isValid():
+            callback(QRect(), None)
+        else:
+            callback(rect, crop if crop is not None and not crop.isNull() else None)
+
+    selector = _LinuxRangeSelector(
+        geo, img, color,
+        globalconfig.get("ocrrangewidth", 1),
+        globalconfig.get("ocrselectalpha", 0.3),
+        _done,
+    )
+    _linux_selectors.add(selector)
+    selector.destroyed.connect(lambda *_: _linux_selectors.discard(selector))
+
+
 def rangeselct_function(callback, parent: QWidget = None, hideshow=False):
     p = gobject.base.translation_ui
     if hideshow:
@@ -684,6 +927,10 @@ def rangeselct_function(callback, parent: QWidget = None, hideshow=False):
             gobject.base.textsource.resume_recognition()
         except:
             print_exc()
+
+    if gobject.is_linux:
+        _rangeselct_linux(callback, reset)
+        return
 
     p = p.winid if p.isVisible() else None
     color = QColor(globalconfig.get("ocrrangecolor", "#000000"))

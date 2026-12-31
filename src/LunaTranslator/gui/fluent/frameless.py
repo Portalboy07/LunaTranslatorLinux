@@ -11,7 +11,16 @@
 """
 
 import ctypes
-import ctypes.wintypes as wt
+import sys
+if sys.platform == "win32":
+    import ctypes.wintypes as wt
+else:
+    import types
+    wt = types.SimpleNamespace(
+        HWND=ctypes.c_void_p, BOOL=ctypes.c_int, UINT=ctypes.c_uint,
+        WPARAM=ctypes.c_uint64, LPARAM=ctypes.c_int64, DWORD=ctypes.c_uint32,
+        POINT=type("POINT", (ctypes.Structure,), {"_fields_": [("x", ctypes.c_long), ("y", ctypes.c_long)]}),
+    )
 
 from qtsymbols import QEvent, QPoint, QRect, Qt, QTimer, QVariantAnimation
 from gui.fluent.colorpicker import close_color_flyouts
@@ -42,15 +51,23 @@ MF_BYCOMMAND, MF_ENABLED, MF_GRAYED = 0x0, 0x0, 0x1
 TPM_RETURNCALCMD = 0x0100
 TPM_RIGHTBUTTON = 0x0002
 
-user32 = ctypes.windll.user32
-user32.GetSystemMenu.restype = ctypes.c_void_p
-user32.GetSystemMenu.argtypes = [wt.HWND, wt.BOOL]
-user32.TrackPopupMenu.restype = wt.BOOL
-user32.TrackPopupMenu.argtypes = [wt.HWND, wt.UINT,
-                                  ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                  wt.HWND, ctypes.c_void_p]
-user32.ScreenToClient.restype = wt.BOOL
-user32.ScreenToClient.argtypes = [wt.HWND, ctypes.POINTER(wt.POINT)]
+if sys.platform == "win32":
+    user32 = ctypes.windll.user32
+    user32.GetSystemMenu.restype = ctypes.c_void_p
+    user32.GetSystemMenu.argtypes = [wt.HWND, wt.BOOL]
+    user32.TrackPopupMenu.restype = wt.BOOL
+    user32.TrackPopupMenu.argtypes = [wt.HWND, wt.UINT,
+                                      ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      wt.HWND, ctypes.c_void_p]
+    user32.ScreenToClient.restype = wt.BOOL
+    user32.ScreenToClient.argtypes = [wt.HWND, ctypes.POINTER(wt.POINT)]
+else:
+    class _DummyUser32:
+        def __getattr__(self, name):
+            def _noop(*args, **kwargs):
+                return 0
+            return _noop
+    user32 = _DummyUser32()
 
 
 class _MSG(ctypes.Structure):
@@ -74,9 +91,13 @@ class _NCCALCSIZE_PARAMS(ctypes.Structure):
 
 
 # DefWindowProcW 需要显式的 64 位签名（LPARAM 是指针宽度，默认 c_int 会溢出）
-_DefWindowProcW = ctypes.windll.user32.DefWindowProcW
-_DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
-_DefWindowProcW.restype = ctypes.c_ssize_t
+if sys.platform == "win32":
+    _DefWindowProcW = ctypes.windll.user32.DefWindowProcW
+    _DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+    _DefWindowProcW.restype = ctypes.c_ssize_t
+else:
+    def _DefWindowProcW(*args, **kwargs):
+        return 0
 
 
 class FluentFramelessWindowMixin:

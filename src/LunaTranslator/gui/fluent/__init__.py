@@ -13,7 +13,11 @@ from qtsymbols import (
 
 
 import ctypes
-from winreg import ConnectRegistry, OpenKey, QueryValueEx, HKEY_CURRENT_USER
+import sys
+if sys.platform == "win32":
+    from winreg import ConnectRegistry, OpenKey, QueryValueEx, HKEY_CURRENT_USER
+else:
+    ConnectRegistry = OpenKey = QueryValueEx = HKEY_CURRENT_USER = None
 
 _applied_key = None
 
@@ -24,6 +28,8 @@ def get_windows_accent_color():
     经 setstylesheetsignal 的 Queued 分发进入（事件处理器），异常
     穿透会触发 Qt 的 "exception thrown from an event handler" 致命
     退出，必须就地捕获。注册表句柄经 with 关闭（PyHKEY 上下文管理）。"""
+    if ConnectRegistry is None:
+        return QColor()
     try:
         with ConnectRegistry(None, HKEY_CURRENT_USER) as registry:
             with OpenKey(

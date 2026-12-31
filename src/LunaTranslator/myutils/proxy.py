@@ -1,9 +1,13 @@
 from myutils.config import globalconfig
-from urllib.request import getproxies_registry
+import sys
+if sys.platform == "win32":
+    from urllib.request import getproxies_registry as _getproxies
+else:
+    from urllib.request import getproxies as _getproxies
 
 
 def getsysproxy():
-    proxies = getproxies_registry()
+    proxies = _getproxies()
     try:
         return proxies[list(proxies.keys())[0]].split("//")[1]
     except:

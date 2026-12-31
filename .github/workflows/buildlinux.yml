@@ -1,0 +1,69 @@
+name: Build Linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/buildlinux.yml'
+      - 'src/**'
+
+jobs:
+  build_linux:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libopencv-dev
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install PyQt5 tinycss2
+
+      - name: Build and package Linux x64
+        run: python src/scripts/build_linux.py all
+
+      - name: Smoke check package
+        run: |
+          python - <<'PY'
+          import compileall, sys
+          from pathlib import Path
+          pkg = Path("src/build/LunaTranslator_linux_x64")
+          required = [
+              pkg / "lunatranslator",
+              pkg / "LunaTranslator" / "main.py",
+              pkg / "files" / "DLL64" / "libNativeUtils.so",
+              pkg / "files" / "DLL64" / "libCVUtils.so",
+              pkg / "files" / "DLL64" / "libonnxruntime.so.1",
+              pkg / "files" / "DLL64" / "libQt5DeleteShim.so",
+              pkg / "files" / "DLL64" / "styles" / "FluentUI3StylePlugin.so",
+          ]
+          missing = [str(p) for p in required if not p.exists()]
+          if missing:
+              print("missing:", missing)
+              sys.exit(1)
+          if not any((pkg / "files" / "ocrmodel").rglob("det.onnx")):
+              print("missing default OCR model")
+              sys.exit(1)
+          if not compileall.compile_dir(pkg / "LunaTranslator", quiet=1):
+              sys.exit(1)
+          print("package smoke check OK")
+          PY
+          ldd src/build/LunaTranslator_linux_x64/files/DLL64/libNativeUtils.so
+          ldd src/build/LunaTranslator_linux_x64/files/DLL64/libCVUtils.so
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LunaTranslator_linux_x64
+          path: |
+            src/build/LunaTranslator_linux_x64.tar.gz
+            src/build/LunaTranslator_linux_x64

@@ -2355,6 +2355,13 @@ class auto_select_webview(QWidget):
             self.internal.setHtml(html)
 
     def _createwebview(self, shoudong=False, transp=False):
+        if gobject.is_linux:
+            # WebView2 / EdgeHtml / MSHTML are Windows-only; use Qt's rich text
+            # viewer so dictionary results and other HTML panes actually render.
+            from gui.rendertext.qthtmlview import QtHtmlView
+            browser = QtHtmlView(transp=transp)
+            browser.on_menu = self.__on_menu
+            return browser
         try:
             browser = (WebviewWidget, WebviewWidget_for_auto)[self.loadex](
                 transp=transp

@@ -3,11 +3,7 @@
 # 依赖：apt install build-essential cmake ninja-build git libopencv-dev protobuf-compiler libprotobuf-dev
 cd "$(dirname "$0")"
 
-# 代理：FetchContent下载github依赖需要。
-# WSL NAT模式下宿主机是默认网关，需在代理软件中开启“允许局域网连接”；
-# 镜像网络模式、或WSL内本地代理，改成 http://127.0.0.1:7897 即可。
-export http_proxy=http://$(ip route show default | awk '{print $3; exit}'):7897
-export https_proxy=$http_proxy
+# 代理：按需自行导出 http_proxy/https_proxy（不再强制使用 WSL 宿主机代理）。
 
 for cmd in cmake ninja protoc; do
     command -v $cmd >/dev/null || { echo "缺少 $cmd：apt install build-essential cmake ninja-build protobuf-compiler libopencv-dev libprotobuf-dev"; exit 1; }

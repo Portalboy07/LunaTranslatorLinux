@@ -30,7 +30,11 @@ from gui.usefulwidget import (
     makescroll,
 )
 from gui.fluent.expander import makeexpander
-from gui.rangeselect import add_overlay_style_rows, set_global_mousetransp
+from gui.rangeselect import (
+    add_overlay_style_rows,
+    add_range_style_rows,
+    set_global_mousetransp,
+)
 from gui.specialwidget import KeyPressDetector
 from traceback import print_exc
 import gobject, qtawesome, importlib
@@ -182,7 +186,7 @@ def initgridsources(self, names):
     i = 0
     grids_source = []
     for name in names:
-        _f = "Lunatranslator/ocrengines/{}.py".format(name)
+        _f = "LunaTranslator/ocrengines/{}.py".format(name)
         if os.path.exists(_f) == False:
             continue
         if globalconfig["ocr"][name].get("argstype", None):
@@ -218,6 +222,10 @@ def initgridsources(self, names):
         else:
             _3 = ""
 
+        win_only = gobject.is_linux and name in ("windowsocr", "SnippingTool", "weixinocr")
+        if win_only and hasattr(_3, "setEnabled"):
+            _3.setEnabled(False)
+            _3.setToolTip("Not supported on Linux")
         line += [
             functools.partial(getrenameablellabel, name),
             D_getsimpleswitch(
@@ -225,6 +233,7 @@ def initgridsources(self, names):
                 "use",
                 name=name,
                 parent=self,
+                enable=not win_only,
                 callback=functools.partial(
                     yuitsu_switch,
                     self,
@@ -484,6 +493,11 @@ def _otherspage(self, l):
     dlay.addWidget(getsmalllabel("x")())
     merge.addContentWidget(distrow)
     vlay.addWidget(merge)
+    # 范围框样式：OCR 设置页可见入口（颜色/宽度/悬停色，与右键菜单共用配置）
+    rangebox = makeexpander("范围框样式", pad=True)
+    add_range_style_rows(rangebox)
+    rangebox.setExpanded(True)
+    vlay.addWidget(rangebox)
     # 原地显示翻译：折叠卡，头部开关，子项 = 与右键菜单样式飞层共用
     # 的样式子项（双向同步）
     inplace = makeexpander("原地显示翻译", trailing=_inplace_switch, pad=True)
