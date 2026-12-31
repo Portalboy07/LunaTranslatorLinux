@@ -327,16 +327,6 @@ APPIMAGETOOL_URL = (
     "continuous/appimagetool-x86_64.AppImage"
 )
 CACHE_DIR = DIST_DIR / "cache"
-SVG_ICON = """<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#7b61ff"/><stop offset="1" stop-color="#e91e8c"/>
-  </linearGradient></defs>
-  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#g)"/>
-  <circle cx="128" cy="128" r="72" fill="none" stroke="#fff" stroke-width="12"/>
-  <path d="M92 88v84h72" fill="none" stroke="#fff" stroke-width="14"
-        stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-"""
 DESKTOP_ENTRY = """[Desktop Entry]
 Type=Application
 Name=LunaTranslator
@@ -381,15 +371,26 @@ def _write_desktop_assets(root: Path, bin_name: str = "lunatranslator") -> None:
         DESKTOP_ENTRY.replace("Exec=lunatranslator", f"Exec={bin_name}"),
         encoding="utf8",
     )
-    (root / f"{bin_name}.svg").write_text(SVG_ICON, encoding="utf8")
-    (icon_dir / f"{bin_name}.svg").write_text(SVG_ICON, encoding="utf8")
+    # Official LunaTranslator icon (converted from
+    # https://image.lunatranslator.org/luna.ico) committed at
+    # src/files/static/lunatranslator.png.
     png_src = SRC_DIR / "files" / "static" / "lunatranslator.png"
-    if png_src.is_file():
-        png_dir = root / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps"
-        png_dir.mkdir(parents=True, exist_ok=True)
-        for dest in (root / f"{bin_name}.png", root / ".DirIcon",
-                     png_dir / f"{bin_name}.png"):
-            shutil.copy2(png_src, dest)
+    if not png_src.is_file():
+        raise RuntimeError(f"missing official icon: {png_src}")
+    import base64 as _b64
+    b64 = _b64.b64encode(png_src.read_bytes()).decode("ascii")
+    svg_text = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" '
+        'viewBox="0 0 256 256"><image width="256" height="256" '
+        f'href="data:image/png;base64,{b64}"/></svg>'
+    )
+    (root / f"{bin_name}.svg").write_text(svg_text, encoding="utf8")
+    (icon_dir / f"{bin_name}.svg").write_text(svg_text, encoding="utf8")
+    png_dir = root / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+    png_dir.mkdir(parents=True, exist_ok=True)
+    for dest in (root / f"{bin_name}.png", root / ".DirIcon",
+                 png_dir / f"{bin_name}.png"):
+        shutil.copy2(png_src, dest)
 
 
 def _ldd_deps(path: Path) -> list[Path]:

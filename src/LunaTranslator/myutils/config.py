@@ -487,6 +487,14 @@ def getlanguse() -> Languages:
 
 
 def langfile(lang) -> str:
+    # Prefer a writable per-user override (works when files/ is read-only,
+    # e.g. inside an AppImage); fall back to the bundled language file.
+    try:
+        user = gobject.getconfig("lang/{}.json".format(lang))
+        if os.path.isfile(user):
+            return user
+    except Exception:
+        pass
     return "files/lang/{}.json".format(lang)
 
 
@@ -595,7 +603,10 @@ def saveallconfig(test=False):
     )
     safesave(errorcollect, gobject.getconfig("Magpie/config.json"), magpie_config)
     if not test:
-        safesave(errorcollect, "files/lang/{}.json".format(getlanguse()), languageshow)
+        # Never write into files/lang directly: files/ may be read-only
+        # (AppImage mount); keep user language overrides under userconfig.
+        safesave(errorcollect, gobject.getconfig(
+            "lang/{}.json".format(getlanguse())), languageshow)
     _is_config_saving = False
     return errorcollect
 
