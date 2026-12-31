@@ -1,50 +1,148 @@
+# LunaTranslator
 
-### 简体中文  | [English](README_en.md) | [繁體中文](https://docs.lunatranslator.org/cht/) | [한국어](https://docs.lunatranslator.org/ko/) | [日本語](https://docs.lunatranslator.org/ja/) | [Tiếng Việt](https://docs.lunatranslator.org/vi/) | [Русский язык](https://docs.lunatranslator.org/ru/)
+> **Visual Novel Translator — Linux port edition**
 
----
+[LunaTranslator](https://github.com/HIllya51/LunaTranslator) is a visual novel
+translator with text hooking, OCR, translation engines, language-learning
+tools, text-to-speech, and more. This repository is a Linux port of the upstream
+Windows project, focused on a working native Linux experience.
 
-# LunaTranslator  <span style="float: right;">[【软件下载 & 常见问题】](https://docs.lunatranslator.org/zh/README.html)</span>
+## Community & Documentation
 
+If you encounter difficulties, check the
+[User Guide](https://docs.lunatranslator.org/en) or the Linux notes below.
 
+## Linux status
 
-> **视觉小说翻译器**
+The Linux port currently provides:
 
-**如果使用中遇到困难，可以查阅[使用说明](https://docs.lunatranslator.org/zh)、观看[我的B站视频](https://space.bilibili.com/592120404/video)，也欢迎加入[QQ群](https://qm.qq.com/q/mPSu3sG5ri) <a href="https://qm.qq.com/q/mPSu3sG5ri"><img src="https://img.shields.io/badge/1059137614-EB1923?style=for-the-badge&logo=qq&logoColor=white&label=QQ&color=5865F2" alt="Discord"></a>**
+- **Local ONNX OCR** — the default `PP-OCRv5_mobile` model runs natively via
+  `libCVUtils.so` + ONNX Runtime CPU (no cloud OCR required). The built-in
+  offline OCR engine works out of the box with the bundled model.
+- **OCR region selection** — instant Qt/X11 selector (translucent dim overlay
+  over the live desktop on Wayland/XWayland; full-desktop grab on pure X11).
+- **OCR overlay / in-place translation** — floating always-on-top overlay at
+  the selected region, hidden during capture so OCR reads the underlying game
+  screen, then restored with translations.
+- **X11/XWayland window management** — the app forces `QT_QPA_PLATFORM=xcb`
+  when `DISPLAY` is available so window positioning, always-on-top,
+  click-through range frames, and region selection work.
+- **Screen capture** — X11 uses `QScreen.grabWindow`; on KDE Wayland the app
+  falls back to `spectacle` for actual pixel capture after selection.
+- **Clipboard source/output** via Qt clipboard on demand.
+- **FluentUI3 styling** — uses the official FluentUI3 Linux style plugin plus
+  a small preload shim (`libQt5DeleteShim.so`) for Qt 5.15 compatibility on
+  Fedora-style systems.
+- **Qt HTML viewer** — dictionary lookup, history, and other HTML panes render
+  with `QTextBrowser` on Linux (WebView2/EdgeHtml are Windows-only).
+- **Local MeCab binding** — `libNativeUtils.so` provides MeCab parsing when a
+  dictionary directory is configured; without one, parsing falls back safely.
+- **Fixed path handling** — Windows backslash paths and case-sensitive module
+  paths are handled so dictionary lookup, templates, and dynamic engines load
+  on Linux.
 
+### Disabled on Linux (kept visible in the UI)
 
+These Windows-only features remain visible in settings but are disabled/greyed
+out on Linux:
 
-## 功能支持
+- Text hooking (`HOOK` / LunaHook injection, `LunaSubprocess` helpers)
+- Live Captions / Windows Speech Recognition
+- `WindowsOCR`, `SnippingTool`, and WeChat/QQ (`weixinocr`) OCR engines
+- WebView2 / EdgeHtml / MSHTML rendering
+- Windows TTS engines (SAPI, Tolk, VOICEROID/AIVOICE helpers)
+- Windows-only translators (`atlas`, `dreye`, `eztrans`, `jb7`, `kingsoft`,
+  `lec`, `chromeai`)
+- Magpie window scaling and Locale Emulator game launching
 
-- **[HOOK](https://docs.lunatranslator.org/zh/hooksettings.html)** 主要使用HOOK提取游戏文本，几乎适配了所有的常见和冷门的视觉小说
+### Linux limitations / known gaps
 
-- **[内嵌翻译](https://docs.lunatranslator.org/zh/embedtranslate.html)** 部分游戏还可以直接内嵌翻译到游戏中，以获取沉浸式体验
+- **Wayland capture latency**: on KDE Wayland actual OCR pixel capture uses
+  `spectacle` per frame (~0.7–1 s); replacing this with an
+  xdg-desktop-portal ScreenCast + PipeWire stream is planned.
+- **Global hotkeys / trigger keys**: X11 key grabbing and global hotkey
+  registration are not wired yet; OCR auto mode works in periodic mode.
+- **Pure Wayland (no XWayland)**: overlay positioning/always-on-top/click-
+  through still depend on X11/XWayland window management.
+- **Gamepad**, **Windows-style window following**, **audio loopback**, and
+  **Magpie/Locale Emulator** features are not available on Linux.
 
-- **[HOOK模拟器](https://docs.lunatranslator.org/zh/emugames.html)** 对NS/PSP/PSV/PS2上的大部分游戏，支持HOOK模拟器直接读取游戏文本
+See [`WINDOWS_APIS.md`](../WINDOWS_APIS.md) for the full Windows API/dependency
+inventory and porting status.
 
-- **[OCR](https://docs.lunatranslator.org/zh/useapis/ocrapi.html)** 内置较高精度的OCR模型，并支持许多其他在线&离线OCR引擎，以便灵活的读取任意文本
+## Building and running on Linux
 
-- **[丰富的翻译接口](https://docs.lunatranslator.org/zh/guochandamoxing.html)** 支持几乎所有翻译引擎，包括大语言模型翻译、离线翻译等
+Build prerequisites:
 
-- **[语言学习](https://docs.lunatranslator.org/zh/qa1.html)** 支持日语分词及假名注音，支持AnkiConnect，支持Yomitan插件
+```bash
+# Debian/Ubuntu
+sudo apt-get install -y build-essential cmake ninja-build git libopencv-dev
+# Fedora
+sudo dnf install -y gcc-c++ cmake ninja-build git opencv-devel
 
-- **[语音合成](https://docs.lunatranslator.org/zh/ttsengines.html)** 支持大量在线&离线语音合成引擎
+python3 -m pip install PyQt5 tinycss2
+```
 
-- **[语音识别](https://docs.lunatranslator.org/zh/sr.html)** 在Windows 10和Windows 11上，可以使用Windows语音识别。
+Build native libraries, fetch the OCR model/style plugin, and package:
 
-## 开源许可
+```bash
+python3 src/scripts/build_linux.py all
+```
 
-LunaTranslator使用 [GPLv3](../LICENSE) 许可证。
+This produces:
 
-## 支持作者
+- `src/build/LunaTranslator_linux_x64/` — runnable staged directory
+- `src/build/LunaTranslator_linux_x64.tar.gz` — distributable archive
 
+Run the packaged app:
 
-软件维护不易，如果您感觉该软件对你有帮助，欢迎通过爱发电，或微信扫码赞助，您的支持将成为软件长期维护的助力，谢谢~
+```bash
+cd src/build/LunaTranslator_linux_x64
+./lunatranslator
+```
 
-<a href="https://afdian.com/a/HIllya51"><img width="200" src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt=""></a>
+Or run directly from the source tree (from the `src/` directory):
 
-<img src='../src/files/static/zan.jpg' style="height: 300px !important;">
+```bash
+python3 LunaTranslator/main.py
+```
 
+Runtime requirements for the packaged files: Python 3 with PyQt5 and
+`tinycss2`, the matching distro OpenCV core/imgproc shared libraries, system
+`libcurl.so.4`, and X11/XWayland libraries. See
+[`BUILD_LINUX.md`](../BUILD_LINUX.md) for detailed build notes, packaging
+layout, and CI information.
+
+### Continuous integration
+
+`.github/workflows/buildlinux.yml` builds and packages on `ubuntu-24.04` for
+manual dispatch and pull requests touching `src/**`, then uploads the
+`LunaTranslator_linux_x64` package directory and `.tar.gz` as artifacts.
+
+## Features (upstream / Windows)
+
+- **HOOK** — extracts game text from most popular and niche visual novels.
+- **Embedded translation** — injects translations into supported games.
+- **HOOK emulators** — text extraction for NS/PSP/PSV/PS2 emulator games.
+- **OCR** — bundled high-precision offline OCR plus many online/offline OCR
+  engines.
+- **Rich translation APIs** — LLM translation, offline translation, and almost
+  all online engines.
+- **Language learning** — Japanese word segmentation, kana annotation,
+  AnkiConnect, Yomitan support.
+- **Text-to-speech** — many online and offline TTS engines.
+- **Speech recognition** — Windows Speech Recognition on Windows 10/11.
+
+## License
+
+LunaTranslator uses the [GPLv3](../LICENSE) license.
+
+## Sponsors
+
+Software maintenance is not easy. If you find this software helpful, feel free
+to support the upstream author via [Patreon](https://patreon.com/HIllya51).
+
+<a href="https://patreon.com/HIllya51" target='_blank'><img width="200" src="../docs/become_a_patron_4x1_black_logo_white_text_on_coral.svg"></a>
 
 | <img src="https://signpath.org/assets/favicon.png" width="25" height="25" align="center"> | Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). |
 | :--- | :--- |
-
