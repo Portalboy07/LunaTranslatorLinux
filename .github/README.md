@@ -137,10 +137,10 @@ manual dispatch and pull requests touching `src/**`, then uploads the
 
 LunaTranslator uses the [GPLv3](../LICENSE) license.
 
-## Sponsors
+## Sponsors (original project, not fork)
 
 Software maintenance is not easy. If you find this software helpful, feel free
-to support the upstream author via [Patreon](https://patreon.com/HIllya51).
+to support the original project's author via [Patreon](https://patreon.com/HIllya51).
 
 <a href="https://patreon.com/HIllya51" target='_blank'><img width="200" src="../docs/become_a_patron_4x1_black_logo_white_text_on_coral.svg"></a>
 
